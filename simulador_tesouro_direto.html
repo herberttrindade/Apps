@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Simulador Tesouro Selic vs Tesouro IPCA+</title>
+<style>
+:root {
+  --surface-2:#ffffff; --surface-1:#f7f6f2; --surface-0:#f1efe8;
+  --text-primary:#0b0b0b; --text-secondary:#52514e; --text-muted:#898781;
+  --border:rgba(11,11,11,0.14); --border-strong:rgba(11,11,11,0.22);
+  --radius:8px;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --surface-2:#232322; --surface-1:#1a1a19; --surface-0:#141413;
+    --text-primary:#ffffff; --text-secondary:#c3c2b7; --text-muted:#898781;
+    --border:rgba(255,255,255,0.14); --border-strong:rgba(255,255,255,0.22);
+  }
+}
+* { box-sizing: border-box; }
+body { background:var(--surface-0); color:var(--text-primary); font-family: -apple-system, "Segoe UI", Helvetica, Arial, sans-serif; max-width:960px; margin:0 auto; padding:2.5rem 1.5rem 4rem; line-height:1.5; }
+h1 { font-size:21px; font-weight:500; margin:0 0 6px; }
+p.subtitle { color:var(--text-secondary); font-size:14px; margin:0 0 2rem; max-width:660px; }
+h3 { font-size:15px; font-weight:500; margin:0 0 12px; }
+label { font-size:13px; color:var(--text-secondary); display:block; margin-bottom:4px; }
+input[type=number], input[type=date], input[type=text], select { width:100%; height:36px; padding:0 10px; font-size:14px; background:var(--surface-2); color:var(--text-primary); border:0.5px solid var(--border); border-radius:var(--radius); margin-bottom:12px; }
+input:focus { outline:none; border-color:var(--border-strong); box-shadow:0 0 0 2px rgba(42,120,214,0.25); }
+input[disabled] { opacity:0.6; }
+input[type=range] { width:100%; }
+button { height:32px; padding:0 12px; font-size:13px; background:var(--surface-2); color:var(--text-primary); border:0.5px solid var(--border-strong); border-radius:var(--radius); cursor:pointer; }
+button:hover { background:var(--surface-1); }
+.card { background:var(--surface-1); border-radius:12px; padding:1.1rem 1.25rem; }
+.metric { background:var(--surface-1); border-radius:var(--radius); padding:1rem; }
+.metric .label { font-size:12px; color:var(--text-secondary); margin:0 0 8px; }
+.metric .row { display:flex; justify-content:space-between; align-items:baseline; gap:8px; font-size:13px; color:var(--text-secondary); margin-top:2px; }
+.metric .val { font-size:19px; font-weight:500; color:var(--text-primary); }
+.note { font-size:12px; color:var(--text-muted); margin-top:1.5rem; line-height:1.6; }
+.legend { display:flex; flex-wrap:wrap; gap:16px; margin-bottom:8px; font-size:12px; color:var(--text-secondary); }
+.legend span.sw { display:inline-block; width:26px; height:0; border-top:2px solid; vertical-align:middle; margin-right:5px; }
+.checkrow { display:flex; align-items:center; gap:8px; margin-bottom:10px; }
+.checkrow input { width:auto; height:auto; margin:0; }
+.checkrow label { margin:0; }
+</style>
+</head>
+<body>
+
+<h1>Simulador de curva de juros — Tesouro Selic vs Tesouro IPCA+</h1>
+<p class="subtitle">O cenário já parte da premissa de que a taxa muda numa data futura. Informe a variação (± pp) esperada e o simulador calcula automaticamente os dois lados: alta e baixa. Compare Selic, IPCA+ e uma carteira combinada, com rebalanceamento no momento da mudança de taxa.</p>
+
+<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(220px,1fr)); gap:12px; margin-bottom:1.5rem;">
+  <div>
+    <label for="valorInvestido">Valor investido (R$)</label>
+    <input type="text" inputmode="numeric" id="valorInvestido" value="1.000" oninput="maskThousands(this); recalc();">
+  </div>
+  <div>
+    <label for="dataVencimento">Data de vencimento (dos dois títulos)</label>
+    <input type="date" id="dataVencimento" value="2032-08-15" oninput="$('vencimentoPreset').value=''; recalc();">
+    <label for="vencimentoPreset">Ou escolha um vencimento real de Tesouro IPCA+</label>
+    <select id="vencimentoPreset" onchange="applyPresetMaturity()" style="margin-bottom:0;">
+      <option value="">Personalizado</option>
+      <option value="2032-08-15" selected>Tesouro IPCA+ 2032 (15/08/2032)</option>
+      <option value="2040-08-15">Tesouro IPCA+ 2040 (15/08/2040)</option>
+      <option value="2050-08-15">Tesouro IPCA+ 2050 (15/08/2050)</option>
+    </select>
+  </div>
+  <div>
+    <label for="dataMudanca">Data do evento de mudança de taxa</label>
+    <input type="date" id="dataMudanca" value="2027-07-15" oninput="recalc()">
+  </div>
+</div>
+
+<div style="display:grid; grid-template-columns: 1fr 1fr; gap:16px; margin-bottom:1.5rem;">
+  <div class="card">
+    <h3 style="color:#185fa5;">Tesouro Selic</h3>
+    <label for="taxaSelicAtual">Taxa atual (Selic + spread), % a.a.</label>
+    <input type="number" id="taxaSelicAtual" value="14.30" step="0.05" oninput="recalc()">
+    <label for="deltaSelic">Variação no evento (± pp)</label>
+    <input type="number" id="deltaSelic" value="1.50" step="0.05" min="0" oninput="recalc()" style="margin-bottom:0;">
+  </div>
+  <div class="card">
+    <h3 style="color:#c1531f;">Tesouro IPCA+</h3>
+    <label for="taxaIpcaRealAtual">Taxa real atual, % a.a.</label>
+    <input type="number" id="taxaIpcaRealAtual" value="7.00" step="0.05" oninput="recalc()">
+    <div class="checkrow">
+      <input type="checkbox" id="linkRates" checked onchange="recalc()">
+      <label for="linkRates">Vincular a variação do IPCA+ à variação da Selic</label>
+    </div>
+    <div id="betaAutoBox" style="background:var(--surface-2); border:0.5px solid var(--border); border-radius:var(--radius); padding:0.6rem 0.75rem; margin-bottom:10px; font-size:12px; color:var(--text-secondary); line-height:1.5;"></div>
+    <div class="checkrow" id="manualBetaRow">
+      <input type="checkbox" id="manualBeta" onchange="recalc()">
+      <label for="manualBeta">Personalizar a sensibilidade manualmente</label>
+    </div>
+    <div id="betaInputWrap" style="display:none;">
+      <label for="betaLink">Sensibilidade — pp de IPCA+ real por pp de variação da Selic</label>
+      <input type="number" id="betaLink" value="0.50" step="0.05" oninput="recalc()">
+    </div>
+    <label for="deltaIpca">Variação no evento (± pp)</label>
+    <input type="number" id="deltaIpca" value="0.50" step="0.05" min="0" oninput="recalc()" disabled>
+    <p id="deltaIpcaFormula" style="font-size:12px; color:var(--text-muted); margin:-8px 0 12px; line-height:1.5;"></p>
+    <label for="ipcaProjecao">Projeção de inflação (IPCA), % a.a.</label>
+    <input type="number" id="ipcaProjecao" value="4.60" step="0.05" oninput="recalc()" style="margin-bottom:0;">
+  </div>
+</div>
+
+<div class="card" style="margin-bottom:1.5rem;">
+  <h3>Alocação da carteira</h3>
+  <label for="pctSelic">% em Tesouro Selic (o restante fica em Tesouro IPCA+)</label>
+  <div style="display:flex; align-items:center; gap:12px; margin-bottom:10px;">
+    <input type="range" id="pctSelic" min="0" max="100" step="5" value="50" oninput="recalc()">
+    <span id="pctSelicOut" style="font-size:13px; min-width:150px; text-align:right;">50% Selic · 50% IPCA+</span>
+  </div>
+  <div style="display:flex; gap:8px; margin-bottom:14px;">
+    <button type="button" onclick="setAlloc(100)">100% Selic</button>
+    <button type="button" onclick="setAlloc(0)">100% IPCA+</button>
+    <button type="button" onclick="setAlloc(50)">50 / 50</button>
+  </div>
+  <div class="checkrow">
+    <input type="checkbox" id="dynamicRebalance" onchange="recalc()">
+    <label for="dynamicRebalance">Ajustar dinamicamente a proporção no evento, comparando as taxas reais (Selic equivalente vs. IPCA+)</label>
+  </div>
+  <div id="dynamicRebalanceWrap" style="display:none;">
+    <label for="rebalanceScale">Sensibilidade do ajuste — pp de diferença de taxa real necessários para deslocar a proporção de forma expressiva</label>
+    <input type="number" id="rebalanceScale" value="2" step="0.5" min="0.1" oninput="recalc()" style="margin-bottom:0;">
+    <div id="dynamicRebalanceBox" style="background:var(--surface-2); border:0.5px solid var(--border); border-radius:var(--radius); padding:0.6rem 0.75rem; margin-top:10px; font-size:12px; color:var(--text-secondary); line-height:1.5;"></div>
+  </div>
+</div>
+
+<div style="display:grid; grid-template-columns: repeat(auto-fit, minmax(190px,1fr)); gap:12px; margin-bottom:2rem;" id="metricCards"></div>
+
+<div class="legend" id="legend"></div>
+<div style="position:relative; width:100%; height:230px; margin-bottom:2rem;">
+  <canvas id="chartRates" role="img" aria-label="Gráfico de linhas mostrando a taxa anual do Tesouro Selic e do Tesouro IPCA+ ao longo do tempo, em cenário de alta e em cenário de baixa da taxa a partir da data do evento.">Taxas ao longo do tempo.</canvas>
+</div>
+
+<div class="legend" id="legendPU"></div>
+<div style="position:relative; width:100%; height:280px;">
+  <canvas id="chartPU" role="img" aria-label="Gráfico de linhas mostrando o valor (PU) do Tesouro Selic, do Tesouro IPCA+ e da carteira combinada ao longo do tempo até o vencimento, em cenário de alta e em cenário de baixa da taxa.">Valor do título ao longo do tempo.</canvas>
+</div>
+
+<p class="note">Modelo simplificado para fins educacionais: usa contagem de dias corridos (ACT/365) como aproximação de dias úteis/252, e projeta o IPCA de forma constante e composta. O cenário parte da premissa de que a taxa muda na data do evento — a variação informada (± pp) é aplicada para gerar os dois lados, alta e baixa, automaticamente. O Tesouro Selic é pós-fixado: a mudança de taxa só altera o ritmo de acumulação futura, sem salto de preço. O Tesouro IPCA+ é tratado como título sem cupom, com o valor de resgate travado na taxa real de compra; a mudança na taxa real de mercado reprecifica o título (marcação a mercado) no momento do evento, mas o valor no vencimento não muda com o caminho das taxas caso o título seja mantido até o fim, sem rebalanceamento. Ao vincular a variação do IPCA+ à Selic, a fórmula usada é: variação do IPCA+ = sensibilidade × variação da Selic. Por padrão essa sensibilidade é estimada automaticamente a partir do prazo até o vencimento (próxima de 1 para vencimentos curtos, caindo — podendo ficar levemente negativa — para vencimentos muito longos, refletindo o peso maior do prêmio de risco fiscal); é possível personalizar esse valor manualmente marcando a opção correspondente. Essa curva é uma aproximação didática baseada em um estudo da XP (20 anos de histórico) sobre o ganho adicional de preço do IPCA+ por ponto percentual de corte da Selic, não uma relação medida ponto a ponto no seu vencimento específico. Na carteira combinada, no momento do evento o valor total apurado (já refletindo a eventual marcação a mercado do IPCA+) é redistribuído na proporção definida e cada perna volta a crescer como uma posição nova a partir dali — por isso o rebalanceamento só afeta a trajetória a partir do evento, e alta e baixa passam a ter valores diferentes no vencimento. Ao ativar o rebalanceamento dinâmico, a proporção-alvo usada nessa redistribuição deixa de ser fixa e passa a depender da diferença, no momento do evento, entre a taxa real equivalente da Selic pós-evento (via equação de Fisher: (1+Selic)/(1+IPCA projetado) − 1) e a taxa real do IPCA+ pós-evento — quanto maior a vantagem real da Selic sobre o IPCA+, mais a proporção-alvo se desloca para Selic, e vice-versa; o ajuste usa uma função logística (sigmoide) para deslocar a proporção original de forma suave e sempre limitada entre 0% e 100%, sem saltos bruscos nem valores fora da faixa, e o campo de sensibilidade controla quantos pontos percentuais de diferença de taxa real são necessários para deslocar a proporção de forma expressiva. Essa abordagem foi escolhida em vez de olhar a razão entre o preço atual e o valor de resgate do IPCA+, porque essa razão sozinha não indica ganho marginal menor: pela própria fórmula de precificação, o retorno esperado do preço até o resgate é sempre exatamente a taxa de mercado vigente, qualquer que seja essa razão — comparar as taxas reais diretamente é o sinal matematicamente correto para decidir se vale mais a pena estar em Selic ou em IPCA+ dali para frente. Não reproduz exatamente a metodologia oficial de precificação do Tesouro Direto/B3. Os vencimentos sugeridos no seletor (2032, 2040 e 2050) são os títulos Tesouro IPCA+ sem cupom (pagamento único no vencimento) disponíveis desde a atualização de prazos de fevereiro/2026 — a plataforma costuma revisar essa lista todo início de ano, então vale conferir o site do Tesouro Direto antes de investir de verdade. Os vencimentos com juros semestrais (que pagam cupons ao longo do tempo, não só no final) foram deixados de fora do seletor porque o modelo deste simulador assume pagamento único no vencimento.</p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<script>
+const COLOR_SELIC = '#185fa5';
+const COLOR_IPCA = '#c1531f';
+const COLOR_PORT = '#3b6d11';
+let chartRates, chartPU;
+
+function $(id){ return document.getElementById(id); }
+function num(id){
+  if (id === 'valorInvestido'){
+    const digits = $(id).value.replace(/\D/g, '');
+    return digits ? parseInt(digits, 10) : 0;
+  }
+  return parseFloat($(id).value) || 0;
+}
+function maskThousands(el){
+  const digits = el.value.replace(/\D/g, '').replace(/^0+(?=\d)/, '');
+  el.value = digits ? Number(digits).toLocaleString('pt-BR') : '';
+}
+function dateOf(id){ const v = $(id).value; return v ? new Date(v+'T00:00:00') : null; }
+function addDays(d, n){ return new Date(d.getTime() + n*24*3600*1000); }
+function yearFrac(d1, d2){ return (d2 - d1) / (1000*3600*24*365); }
+function fmtBRL(x){ return x.toLocaleString('pt-BR', {style:'currency', currency:'BRL', maximumFractionDigits:2}); }
+function fmtPct(x){ return x.toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2}) + '%'; }
+function fmtDateLabel(d){ return d.toLocaleDateString('pt-BR', {month:'short', year:'2-digit'}); }
+
+function puSelic(t, T0, rAtual, rNew, Tc){
+  if (t < Tc) return Math.pow(1 + rAtual/100, yearFrac(T0, t));
+  const puAtChange = Math.pow(1 + rAtual/100, yearFrac(T0, Tc));
+  return puAtChange * Math.pow(1 + rNew/100, yearFrac(Tc, t));
+}
+
+function puIpca(t, T0, Tm, rAtual, rNew, Tc, ipcaProj, changeApplies){
+  const nTotal = yearFrac(T0, Tm);
+  const fvReal = Math.pow(1 + rAtual/100, nTotal);
+  const ipcaIdx = Math.pow(1 + ipcaProj/100, yearFrac(T0, t));
+  let rMarket = rAtual;
+  if (changeApplies && t >= Tc) rMarket = rNew;
+  let remaining = yearFrac(t, Tm);
+  if (remaining < 0) remaining = 0;
+  return (fvReal / Math.pow(1 + rMarket/100, remaining)) * ipcaIdx;
+}
+
+function portfolioValue(t, T0, Tm, Tc, changeApplies, V0, pFrac, pFracRebalance, rSelicAtual, rSelicNew, rIpcaAtual, rIpcaNew, ipcaProj){
+  const ipFrac = 1 - pFrac;
+  if (!changeApplies || t < Tc){
+    const sSel = V0 * pFrac * puSelic(t, T0, rSelicAtual, rSelicNew, Tc);
+    const sIpca = V0 * ipFrac * puIpca(t, T0, Tm, rIpcaAtual, rIpcaNew, Tc, ipcaProj, changeApplies);
+    return sSel + sIpca;
+  }
+  const portAtTc = V0 * pFrac * puSelic(Tc, T0, rSelicAtual, rSelicNew, Tc) + V0 * ipFrac * puIpca(Tc, T0, Tm, rIpcaAtual, rIpcaNew, Tc, ipcaProj, true);
+  const pFracR = pFracRebalance;
+  const ipFracR = 1 - pFracR;
+  const selicAmt = portAtTc * pFracR;
+  const ipcaAmt = portAtTc * ipFracR;
+  const sSel2 = selicAmt * Math.pow(1 + rSelicNew/100, yearFrac(Tc, t));
+  const sIpca2 = ipcaAmt * Math.pow(1 + rIpcaNew/100, yearFrac(Tc, t)) * Math.pow(1 + ipcaProj/100, yearFrac(Tc, t));
+  return sSel2 + sIpca2;
+}
+
+function realEquiv(nominal, inflation){ return ((1 + nominal/100) / (1 + inflation/100) - 1) * 100; }
+
+function sigmoidAdjustPct(basePct, spreadPp, scale){
+  if (scale <= 0) scale = 0.01;
+  const p = basePct / 100;
+  const clampedP = Math.min(0.999, Math.max(0.001, p));
+  const logitBase = Math.log(clampedP / (1 - clampedP));
+  const adjustedLogit = logitBase + spreadPp / scale;
+  const newP = 1 / (1 + Math.exp(-adjustedLogit));
+  return newP * 100;
+}
+
+function buildTimeline(T0, Tm, Tc, changeApplies){
+  const pts = [];
+  let d = new Date(T0);
+  while (d < Tm){ pts.push(new Date(d)); d = addDays(d, 14); }
+  pts.push(new Date(Tm));
+  if (changeApplies){
+    pts.push(addDays(Tc, -1));
+    pts.push(new Date(Tc));
+  }
+  pts.sort((a,b)=>a-b);
+  const seen = new Set(); const out = [];
+  for (const p of pts){ const k = p.getTime(); if (!seen.has(k)){ seen.add(k); out.push(p); } }
+  return out;
+}
+
+function metricCard(label, valA, capA, valB, capB){
+  return '<div class="metric"><p class="label">'+label+'</p>' +
+    '<div class="val">'+fmtBRL(valA)+'</div><p class="row"><span>'+capA+'</span></p>' +
+    '<div class="val" style="margin-top:10px;">'+fmtBRL(valB)+'</div><p class="row"><span>'+capB+'</span></p>' +
+    '</div>';
+}
+
+function setAlloc(v){ $('pctSelic').value = v; recalc(); }
+
+function applyPresetMaturity(){
+  const v = $('vencimentoPreset').value;
+  if (v) $('dataVencimento').value = v;
+  recalc();
+}
+
+function estimateBeta(years){
+  let b = 1 - years/25;
+  if (b > 1) b = 1;
+  if (b < -0.1) b = -0.1;
+  return b;
+}
+
+function recalc(){
+  const V0 = num('valorInvestido');
+  const T0 = new Date(); T0.setHours(0,0,0,0);
+  let Tm = dateOf('dataVencimento');
+  let Tc = dateOf('dataMudanca');
+  if (!Tm || Tm <= T0) Tm = addDays(T0, 365);
+  let changeApplies = !!(Tc && Tc > T0 && Tc < Tm);
+  if (!changeApplies) Tc = Tm;
+
+  const rSelicAtual = num('taxaSelicAtual');
+  const deltaSelic = Math.abs(num('deltaSelic'));
+  const rSelicAlta = rSelicAtual + deltaSelic;
+  const rSelicBaixa = rSelicAtual - deltaSelic;
+
+  const rIpcaAtual = num('taxaIpcaRealAtual');
+  const linked = $('linkRates').checked;
+  const manualBeta = $('manualBeta').checked;
+  const yearsToMaturity = Math.max(0, yearFrac(T0, Tm));
+  let beta, deltaIpca;
+
+  if (linked){
+    $('manualBetaRow').style.display = 'flex';
+    if (manualBeta){
+      $('betaInputWrap').style.display = 'block';
+      $('betaAutoBox').style.display = 'none';
+      beta = num('betaLink');
+    } else {
+      $('betaInputWrap').style.display = 'none';
+      $('betaAutoBox').style.display = 'block';
+      beta = estimateBeta(yearsToMaturity);
+      $('betaLink').value = beta.toFixed(2);
+      $('betaAutoBox').textContent = 'Sensibilidade estimada automaticamente pelo prazo até o vencimento (' + yearsToMaturity.toFixed(1) + ' anos): ' + beta.toFixed(2) + '. Quanto mais longo o título, menor — podendo até ficar negativa — essa sensibilidade à Selic, porque o prêmio de risco fiscal passa a pesar mais do que a política monetária.';
+    }
+    deltaIpca = beta * deltaSelic;
+    $('deltaIpca').value = deltaIpca.toFixed(2);
+    $('deltaIpca').disabled = true;
+    $('deltaIpcaFormula').style.display = 'block';
+    $('deltaIpcaFormula').textContent = 'Automático: ' + deltaSelic.toFixed(2) + ' pp (variação da Selic) × ' + beta.toFixed(2) + ' (sensibilidade) = ' + deltaIpca.toFixed(2) + ' pp de variação no IPCA+.';
+  } else {
+    $('manualBetaRow').style.display = 'none';
+    $('betaInputWrap').style.display = 'none';
+    $('betaAutoBox').style.display = 'none';
+    $('deltaIpca').disabled = false;
+    $('deltaIpcaFormula').style.display = 'none';
+    deltaIpca = Math.abs(num('deltaIpca'));
+  }
+  const rIpcaAlta = rIpcaAtual + deltaIpca;
+  const rIpcaBaixa = rIpcaAtual - deltaIpca;
+
+  const ipcaProj = num('ipcaProjecao');
+  const pctSelic = num('pctSelic');
+  const pctIpca = 100 - pctSelic;
+  const pFrac = pctSelic/100;
+  $('pctSelicOut').textContent = pctSelic + '% Selic · ' + pctIpca + '% IPCA+';
+
+  const dynamicRebalance = $('dynamicRebalance').checked;
+  $('dynamicRebalanceWrap').style.display = dynamicRebalance ? 'block' : 'none';
+  const rebalanceScale = Math.max(0.1, num('rebalanceScale') || 2);
+
+  const selicEquivAlta = realEquiv(rSelicAlta, ipcaProj);
+  const selicEquivBaixa = realEquiv(rSelicBaixa, ipcaProj);
+  const spreadAlta = selicEquivAlta - rIpcaAlta;
+  const spreadBaixa = selicEquivBaixa - rIpcaBaixa;
+  const pctSelicRebalAlta = dynamicRebalance ? sigmoidAdjustPct(pctSelic, spreadAlta, rebalanceScale) : pctSelic;
+  const pctSelicRebalBaixa = dynamicRebalance ? sigmoidAdjustPct(pctSelic, spreadBaixa, rebalanceScale) : pctSelic;
+  const pFracRebalAlta = pctSelicRebalAlta / 100;
+  const pFracRebalBaixa = pctSelicRebalBaixa / 100;
+
+  if (dynamicRebalance){
+    $('dynamicRebalanceBox').textContent =
+      'Alta: Selic pós-evento (' + fmtPct(rSelicAlta) + ') equivale, em termos reais, a ' + fmtPct(selicEquivAlta) + ', contra ' + fmtPct(rIpcaAlta) + ' real do IPCA+ (diferença de ' + spreadAlta.toFixed(2) + ' pp) → proporção-alvo após o rebalanceamento vai de ' + pctSelic + '% para ' + pctSelicRebalAlta.toFixed(0) + '% em Selic. ' +
+      'Baixa: Selic pós-evento (' + fmtPct(rSelicBaixa) + ') equivale a ' + fmtPct(selicEquivBaixa) + ' real, contra ' + fmtPct(rIpcaBaixa) + ' real do IPCA+ (diferença de ' + spreadBaixa.toFixed(2) + ' pp) → proporção-alvo vai para ' + pctSelicRebalBaixa.toFixed(0) + '% em Selic.';
+  }
+
+  const timeline = buildTimeline(T0, Tm, Tc, changeApplies);
+  const labels = timeline.map(fmtDateLabel);
+
+  const selicAlta = [], selicBaixa = [], ipcaAlta = [], ipcaBaixa = [], portAlta = [], portBaixa = [];
+  const rateSelicAlta = [], rateSelicBaixa = [], rateIpcaAlta = [], rateIpcaBaixa = [];
+
+  for (const t of timeline){
+    selicAlta.push(V0 * puSelic(t, T0, rSelicAtual, rSelicAlta, Tc));
+    selicBaixa.push(V0 * puSelic(t, T0, rSelicAtual, rSelicBaixa, Tc));
+    ipcaAlta.push(V0 * puIpca(t, T0, Tm, rIpcaAtual, rIpcaAlta, Tc, ipcaProj, changeApplies));
+    ipcaBaixa.push(V0 * puIpca(t, T0, Tm, rIpcaAtual, rIpcaBaixa, Tc, ipcaProj, changeApplies));
+    portAlta.push(portfolioValue(t, T0, Tm, Tc, changeApplies, V0, pFrac, pFracRebalAlta, rSelicAtual, rSelicAlta, rIpcaAtual, rIpcaAlta, ipcaProj));
+    portBaixa.push(portfolioValue(t, T0, Tm, Tc, changeApplies, V0, pFrac, pFracRebalBaixa, rSelicAtual, rSelicBaixa, rIpcaAtual, rIpcaBaixa, ipcaProj));
+    rateSelicAlta.push((changeApplies && t >= Tc) ? rSelicAlta : rSelicAtual);
+    rateSelicBaixa.push((changeApplies && t >= Tc) ? rSelicBaixa : rSelicAtual);
+    rateIpcaAlta.push((changeApplies && t >= Tc) ? rIpcaAlta : rIpcaAtual);
+    rateIpcaBaixa.push((changeApplies && t >= Tc) ? rIpcaBaixa : rIpcaAtual);
+  }
+
+  const dataRates = {
+    labels,
+    datasets: [
+      { label: 'Selic — alta', data: rateSelicAlta, borderColor: COLOR_SELIC, borderWidth: 2, pointRadius: 0, stepped: true },
+      { label: 'Selic — baixa', data: rateSelicBaixa, borderColor: COLOR_SELIC, borderWidth: 2, borderDash: [6,4], pointRadius: 0, stepped: true },
+      { label: 'IPCA+ — alta', data: rateIpcaAlta, borderColor: COLOR_IPCA, borderWidth: 2, pointRadius: 0, stepped: true },
+      { label: 'IPCA+ — baixa', data: rateIpcaBaixa, borderColor: COLOR_IPCA, borderWidth: 2, borderDash: [6,4], pointRadius: 0, stepped: true }
+    ]
+  };
+  const dataPU = {
+    labels,
+    datasets: [
+      { label: 'Selic — alta', data: selicAlta, borderColor: COLOR_SELIC, borderWidth: 2, pointRadius: 0 },
+      { label: 'Selic - - baixa', data: selicBaixa, borderColor: COLOR_SELIC, borderWidth: 2, borderDash: [6,4], pointRadius: 0 },
+      { label: 'IPCA+ — alta', data: ipcaAlta, borderColor: COLOR_IPCA, borderWidth: 2, pointRadius: 0 },
+      { label: 'IPCA+ - - baixa', data: ipcaBaixa, borderColor: COLOR_IPCA, borderWidth: 2, borderDash: [6,4], pointRadius: 0 },
+      { label: 'Carteira — alta', data: portAlta, borderColor: COLOR_PORT, borderWidth: 2, pointRadius: 0 },
+      { label: 'Carteira - - baixa', data: portBaixa, borderColor: COLOR_PORT, borderWidth: 2, borderDash: [6,4], pointRadius: 0 }
+    ]
+  };
+
+  if (!chartRates){
+    chartRates = new Chart($('chartRates'), { type: 'line', data: dataRates, options: chartOptions(true) });
+    chartPU = new Chart($('chartPU'), { type: 'line', data: dataPU, options: chartOptions(false) });
+  } else {
+    chartRates.data = dataRates; chartRates.update();
+    chartPU.data = dataPU; chartPU.update();
+  }
+
+  $('legend').innerHTML =
+    '<span><span class="sw" style="border-color:'+COLOR_SELIC+';"></span>Tesouro Selic • alta (linha cheia)</span>' +
+    '<span><span class="sw" style="border-color:'+COLOR_SELIC+'; border-top-style:dashed;"></span>Tesouro Selic • baixa (tracejada)</span>' +
+    '<span><span class="sw" style="border-color:'+COLOR_IPCA+';"></span>Tesouro IPCA+ • alta (linha cheia)</span>' +
+    '<span><span class="sw" style="border-color:'+COLOR_IPCA+'; border-top-style:dashed;"></span>Tesouro IPCA+ • baixa (tracejada)</span>';
+
+  if (dynamicRebalance && changeApplies){
+    $('legendPU').innerHTML =
+      '<span><span class="sw" style="border-color:'+COLOR_PORT+';"></span>Carteira (alvo inicial '+pctSelic+'%/'+pctIpca+'%, rebalanceada p/ '+pctSelicRebalAlta.toFixed(0)+'%/'+(100-pctSelicRebalAlta).toFixed(0)+'% Selic/IPCA+) • alta (linha cheia)</span>' +
+      '<span><span class="sw" style="border-color:'+COLOR_PORT+'; border-top-style:dashed;"></span>Carteira (rebalanceada p/ '+pctSelicRebalBaixa.toFixed(0)+'%/'+(100-pctSelicRebalBaixa).toFixed(0)+'%) • baixa (tracejada)</span>';
+  } else {
+    $('legendPU').innerHTML =
+      '<span><span class="sw" style="border-color:'+COLOR_PORT+';"></span>Carteira ('+pctSelic+'% Selic / '+pctIpca+'% IPCA+) • alta (linha cheia)</span>' +
+      '<span><span class="sw" style="border-color:'+COLOR_PORT+'; border-top-style:dashed;"></span>Carteira • baixa (tracejada)</span>';
+  }
+
+  const selicAltaFinal = selicAlta[selicAlta.length-1];
+  const selicBaixaFinal = selicBaixa[selicBaixa.length-1];
+  const ipcaAltaFinal = ipcaAlta[ipcaAlta.length-1];
+  const ipcaBaixaFinal = ipcaBaixa[ipcaBaixa.length-1];
+  const portAltaFinal = portAlta[portAlta.length-1];
+  const portBaixaFinal = portBaixa[portBaixa.length-1];
+  const selicAltaMin = Math.min(...selicAlta), selicAltaMax = Math.max(...selicAlta);
+  const ipcaAltaMin = Math.min(...ipcaAlta), ipcaAltaMax = Math.max(...ipcaAlta);
+  const portAltaMin = Math.min(...portAlta), portAltaMax = Math.max(...portAlta);
+  const rentSelicAlta = ((selicAltaFinal/V0 - 1) * 100);
+  const rentSelicBaixa = ((selicBaixaFinal/V0 - 1) * 100);
+  const rentIpcaAlta = ((ipcaAltaFinal/V0 - 1) * 100);
+  const rentIpcaBaixa = ((ipcaBaixaFinal/V0 - 1) * 100);
+  const rentPortAlta = ((portAltaFinal/V0 - 1) * 100);
+  const rentPortBaixa = ((portBaixaFinal/V0 - 1) * 100);
+
+  $('metricCards').innerHTML =
+    metricCard('Tesouro Selic — valor no vencimento', selicAltaFinal, 'alta · '+fmtPct(rentSelicAlta)+' acum.', selicBaixaFinal, 'baixa · '+fmtPct(rentSelicBaixa)+' acum.') +
+    metricCard('Tesouro IPCA+ — valor no vencimento', ipcaAltaFinal, 'alta · '+fmtPct(rentIpcaAlta)+' acum.', ipcaBaixaFinal, 'baixa · '+fmtPct(rentIpcaBaixa)+' acum.') +
+    metricCard('Carteira ('+pctSelic+'% / '+pctIpca+'%'+(dynamicRebalance?' + rebal. dinâmico':'')+') — valor no vencimento', portAltaFinal, 'alta · '+fmtPct(rentPortAlta)+' acum.', portBaixaFinal, 'baixa · '+fmtPct(rentPortBaixa)+' acum.') +
+    metricCard('Tesouro Selic — faixa até o vencimento (alta)', selicAltaMin, 'mínimo', selicAltaMax, 'máximo') +
+    metricCard('Tesouro IPCA+ — faixa até o vencimento (alta)', ipcaAltaMin, 'mínimo', ipcaAltaMax, 'máximo') +
+    metricCard('Carteira — faixa até o vencimento (alta)', portAltaMin, 'mínimo', portAltaMax, 'máximo');
+}
+
+function chartOptions(isRate){
+  return {
+    responsive: true,
+    maintainAspectRatio: false,
+    interaction: { mode: 'index', intersect: false },
+    plugins: {
+      legend: { display: false },
+      tooltip: {
+        callbacks: {
+          label: function(ctx){
+            const v = ctx.parsed.y;
+            return ctx.dataset.label + ': ' + (isRate ? fmtPct(v) : fmtBRL(v));
+          },
+          labelColor: function(ctx){
+            return {
+              borderColor: ctx.dataset.borderColor,
+              backgroundColor: 'transparent',
+              borderWidth: 2,
+              borderDash: ctx.dataset.borderDash || []
+            };
+          }
+        }
+      }
+    },
+    scales: {
+      x: { grid: { display: false }, ticks: { autoSkip: true, maxTicksLimit: 10, font: { size: 11 } } },
+      y: {
+        grid: { color: 'rgba(137,135,129,0.25)' },
+        ticks: { font: { size: 11 }, callback: function(v){ return isRate ? v+'%' : 'R$ '+Number(v).toLocaleString('pt-BR',{maximumFractionDigits:0}); } }
+      }
+    }
+  };
+}
+
+recalc();
+</script>
+</body>
+</html>
