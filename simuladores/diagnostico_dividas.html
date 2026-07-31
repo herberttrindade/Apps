@@ -1,0 +1,916 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Diagnóstico de superendividamento</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+<style>
+  :root{
+    --bg:#f4f5f3;
+    --card:#ffffff;
+    --border:#dcdcd6;
+    --text:#232320;
+    --text-secondary:#6b6b64;
+    --accent:#0c447c;
+    --accent-bg:#e6f1fb;
+    --green:#3b6d11;
+    --green-bg:#eaf3de;
+    --amber:#854f0b;
+    --amber-bg:#faeeda;
+    --red:#791f1f;
+    --red-bg:#fcebeb;
+    --radius:10px;
+  }
+  *{box-sizing:border-box;}
+  body{
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    background:var(--bg);
+    color:var(--text);
+    margin:0;
+    padding:2rem 1rem 4rem;
+    line-height:1.5;
+  }
+  .wrap{max-width:820px; margin:0 auto;}
+  h1{font-size:22px; font-weight:600; margin:0 0 4px;}
+  .subtitle{color:var(--text-secondary); font-size:14px; margin:0 0 2rem;}
+  h2{font-size:16px; font-weight:600; margin:0 0 1rem;}
+  .card{
+    background:var(--card);
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    padding:1.25rem 1.5rem;
+    margin-bottom:1.5rem;
+  }
+  label{font-size:13px; color:var(--text-secondary); display:block; margin-bottom:4px;}
+  input[type=text], input[type=number], select{
+    width:100%;
+    padding:8px 10px;
+    border:1px solid var(--border);
+    border-radius:8px;
+    font-size:14px;
+    background:#fff;
+    color:var(--text);
+  }
+  input:disabled{background:#f0f0ed; color:#999;}
+  .row{display:flex; gap:16px; flex-wrap:wrap;}
+  .row > div{flex:1 1 160px;}
+  .divida-item{
+    border:1px solid var(--border);
+    border-radius:var(--radius);
+    padding:1rem;
+    margin-bottom:0.75rem;
+    background:#fafaf8;
+  }
+  .divida-item .row{margin-bottom:10px;}
+  .divida-item .row:last-child{margin-bottom:0;}
+  .field-sm{flex:0 0 90px;}
+  .checkbox-line{display:flex; align-items:center; gap:6px; font-size:13px; color:var(--text-secondary); margin-top:6px;}
+  .checkbox-line input{width:auto;}
+  button{
+    font-size:14px;
+    font-weight:500;
+    padding:9px 16px;
+    border-radius:8px;
+    border:1px solid var(--border);
+    background:#fff;
+    color:var(--text);
+    cursor:pointer;
+  }
+  button:hover{background:#f0f0ed;}
+  button.primary{background:var(--text); color:#fff; border-color:var(--text);}
+  button.primary:hover{opacity:0.9;}
+  button.danger-text{color:var(--red); border:none; background:none; padding:4px 8px; font-size:13px;}
+  .actions{display:flex; gap:10px; flex-wrap:wrap; margin:1.5rem 0;}
+  .radio-group{display:flex; flex-direction:column; gap:6px;}
+  .radio-group label{display:flex; align-items:center; gap:8px; font-size:14px; color:var(--text); margin:0;}
+  .radio-group input{width:auto;}
+  .metric-grid{display:grid; grid-template-columns:repeat(auto-fit, minmax(150px,1fr)); gap:12px; margin-bottom:1.25rem;}
+  .metric{border-radius:8px; padding:1rem;}
+  .metric p:first-child{font-size:13px; margin:0 0 4px;}
+  .metric p:last-child{font-size:22px; font-weight:600; margin:0;}
+  .metric.neutral{background:#f0f0ed;}
+  .metric.green{background:var(--green-bg); color:var(--green);}
+  .metric.amber{background:var(--amber-bg); color:var(--amber);}
+  .metric.red{background:var(--red-bg); color:var(--red);}
+  table{width:100%; border-collapse:collapse; font-size:13px; margin-bottom:1.25rem;}
+  th, td{text-align:left; padding:8px 6px; border-bottom:1px solid var(--border);}
+  th{color:var(--text-secondary); font-weight:500;}
+  .rec-item{display:flex; gap:10px; align-items:flex-start; background:#fafaf8; border:1px solid var(--border); border-radius:8px; padding:0.75rem 1rem; margin-bottom:8px; font-size:14px;}
+  .rec-item .dot{width:6px; height:6px; border-radius:50%; background:var(--accent); margin-top:8px; flex-shrink:0;}
+  .footnote{font-size:12px; color:var(--text-secondary); margin-top:2rem;}
+  #file-input{display:none;}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Diagnóstico de superendividamento</h1>
+  <p class="subtitle">Cadastre sua renda e suas dívidas para receber um diagnóstico e sugestões de próximos passos. Seus dados ficam só neste arquivo — nada é enviado a nenhum servidor.</p>
+
+  <div class="card">
+    <h2>Renda</h2>
+    <div class="row">
+      <div>
+        <label>Renda líquida mensal (R$)</label>
+        <input type="number" id="input-renda" min="0" placeholder="Ex: 4000" oninput="state.renda=parseFloat(this.value)||0">
+      </div>
+      <div>
+        <label>Número de dependentes (opcional)</label>
+        <input type="number" id="input-dependentes" min="0" placeholder="Ex: 2" oninput="state.numeroDependentes=parseInt(this.value)||0">
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Dívidas e empréstimos</h2>
+    <div id="dividas-list"></div>
+    <button onclick="addDivida()">+ Adicionar dívida</button>
+  </div>
+
+  <div class="card">
+    <h2>Meu orçamento mensal</h2>
+    <p style="font-size:13px; color:var(--text-secondary); margin:-6px 0 14px;">Preencha o quanto gasta por mês em cada item. Isso ajuda a ver onde o orçamento pode estar apertado, além das dívidas.</p>
+    <div class="row">
+      <div><label>Aluguel ou prestação da casa</label><input type="number" id="desp-aluguel" min="0" oninput="state.despesas.aluguel=parseFloat(this.value)||0"></div>
+      <div><label>Condomínio/IPTU</label><input type="number" id="desp-condominio" min="0" oninput="state.despesas.condominio=parseFloat(this.value)||0"></div>
+      <div><label>Carro (prestação + seguro)</label><input type="number" id="desp-carro" min="0" oninput="state.despesas.carro=parseFloat(this.value)||0"></div>
+    </div>
+    <div class="row">
+      <div><label>Transporte (ônibus, táxi, gasolina)</label><input type="number" id="desp-transporte" min="0" oninput="state.despesas.transporte=parseFloat(this.value)||0"></div>
+      <div><label>Outras prestações</label><input type="number" id="desp-outrasPrestacoes" min="0" oninput="state.despesas.outrasPrestacoes=parseFloat(this.value)||0"></div>
+      <div><label>Escola</label><input type="number" id="desp-escola" min="0" oninput="state.despesas.escola=parseFloat(this.value)||0"></div>
+    </div>
+    <div class="row">
+      <div><label>Supermercado, feira/sacolão</label><input type="number" id="desp-supermercado" min="0" oninput="state.despesas.supermercado=parseFloat(this.value)||0"></div>
+      <div>
+        <label>Fatura do cartão de crédito</label>
+        <input type="number" id="desp-cartaoFatura" min="0" oninput="state.despesas.cartaoFatura=parseFloat(this.value)||0">
+      </div>
+      <div><label>Conta de telefone/internet</label><input type="number" id="desp-telefone" min="0" oninput="state.despesas.telefone=parseFloat(this.value)||0"></div>
+    </div>
+    <p style="font-size:12px; color:var(--text-secondary); margin:-8px 0 12px;">Se o cartão já está cadastrado em "Dívidas e empréstimos" com uma parcela, evite contar o mesmo valor duas vezes aqui.</p>
+    <div class="row">
+      <div><label>Conta de água</label><input type="number" id="desp-agua" min="0" oninput="state.despesas.agua=parseFloat(this.value)||0"></div>
+      <div><label>Conta de luz</label><input type="number" id="desp-luz" min="0" oninput="state.despesas.luz=parseFloat(this.value)||0"></div>
+      <div><label>Gás</label><input type="number" id="desp-gas" min="0" oninput="state.despesas.gas=parseFloat(this.value)||0"></div>
+    </div>
+    <div class="row">
+      <div><label>Saúde (consultas, plano, farmácia)</label><input type="number" id="desp-saude" min="0" oninput="state.despesas.saude=parseFloat(this.value)||0"></div>
+      <div><label>Gastos pessoais (cabelo, manicure)</label><input type="number" id="desp-gastosPessoais" min="0" oninput="state.despesas.gastosPessoais=parseFloat(this.value)||0"></div>
+      <div><label>Lazer (passeio, cinema, lanchonete)</label><input type="number" id="desp-lazer" min="0" oninput="state.despesas.lazer=parseFloat(this.value)||0"></div>
+    </div>
+    <div class="row">
+      <div><label>Outros gastos</label><input type="number" id="desp-outros" min="0" oninput="state.despesas.outros=parseFloat(this.value)||0"></div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Contexto complementar</h2>
+
+    <label style="margin-top:0;">Tem algum bem <strong>livre, sem outra dívida vinculada a ele</strong>, que poderia oferecer agora em garantia para trocar dívidas caras (diferente da pergunta sobre garantia dentro de cada dívida, que é sobre bens já comprometidos)</label>
+    <div class="radio-group" style="margin-bottom:16px;">
+      <label><input type="radio" name="garantia" value="sim" onchange="state.garantia=this.value">Sim</label>
+      <label><input type="radio" name="garantia" value="nao" onchange="state.garantia=this.value">Não</label>
+    </div>
+
+    <label>Causa principal do endividamento</label>
+    <div class="radio-group" style="margin-bottom:16px;">
+      <label><input type="radio" name="causa" value="evento" onchange="state.causa=this.value">Evento pontual (desemprego, doença, emergência)</label>
+      <label><input type="radio" name="causa" value="consumo" onchange="state.causa=this.value">Consumo acima da renda</label>
+      <label><input type="radio" name="causa" value="bola_de_neve" onchange="state.causa=this.value">Uso de crédito novo para pagar dívida antiga</label>
+    </div>
+
+    <label>Consegue pagar moradia e alimentação sem atrasar, mesmo com as dívidas</label>
+    <div class="radio-group" style="margin-bottom:16px;">
+      <label><input type="radio" name="essencial" value="sim" onchange="state.essencial=this.value">Sim</label>
+      <label><input type="radio" name="essencial" value="nao" onchange="state.essencial=this.value">Não</label>
+    </div>
+
+    <label>Há possibilidade de aumentar sua receita com outra atividade agora (bico, freela, hora extra, venda de algo)</label>
+    <div class="radio-group" style="margin-bottom:8px;">
+      <label><input type="radio" name="rendaExtra" value="sim" onchange="toggleRendaExtra(this.value)">Sim, consigo aumentar a receita</label>
+      <label><input type="radio" name="rendaExtra" value="nao" checked onchange="toggleRendaExtra(this.value)">Não tenho como aumentar a receita com outra atividade no momento</label>
+    </div>
+    <div class="row" style="margin-bottom:16px;">
+      <div>
+        <label>Se sim, quanto acredita que conseguiria aumentar por mês (R$)</label>
+        <input type="number" id="input-valor-renda-extra" min="0" placeholder="Ex: 300" disabled oninput="state.valorRendaExtra=parseFloat(this.value)||0">
+      </div>
+    </div>
+
+    <label>Como você costuma receber ofertas desse tipo de crédito (marque todas que se aplicam)</label>
+    <div style="display:flex; gap:14px; flex-wrap:wrap; margin-top:4px;">
+      <label class="checkbox-line" style="margin-top:0;"><input type="checkbox" value="tv" onchange="toggleCanalOferta('tv', this.checked)">TV</label>
+      <label class="checkbox-line" style="margin-top:0;"><input type="checkbox" value="eletronico" onchange="toggleCanalOferta('eletronico', this.checked)">Meio eletrônico/internet</label>
+      <label class="checkbox-line" style="margin-top:0;"><input type="checkbox" value="mala_direta" onchange="toggleCanalOferta('mala_direta', this.checked)">Jornal/revista/mala direta</label>
+      <label class="checkbox-line" style="margin-top:0;"><input type="checkbox" value="panfletagem" onchange="toggleCanalOferta('panfletagem', this.checked)">Panfletagem</label>
+      <label class="checkbox-line" style="margin-top:0;"><input type="checkbox" value="telemarketing" onchange="toggleCanalOferta('telemarketing', this.checked)">Telefone/telemarketing</label>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="primary" onclick="generateDiagnostico()">Ver diagnóstico</button>
+    <button onclick="salvarJSON()">Salvar em JSON</button>
+    <button onclick="document.getElementById('file-input').click()">Carregar JSON</button>
+    <input type="file" id="file-input" accept="application/json" onchange="carregarJSON(event)">
+  </div>
+
+  <div class="card" id="resultado" style="display:none;"></div>
+
+  <p class="footnote">Este material é um roteiro de apoio e não substitui orientação de um advogado, do Procon ou da defensoria pública para casos concretos, especialmente envolvendo a Lei 14.181/2021.</p>
+
+</div>
+
+<script>
+var TIPOS = {
+  cheque: "Cheque especial",
+  cartao: "Cartão de crédito (rotativo)",
+  pessoal: "Empréstimo pessoal",
+  consignado: "Empréstimo consignado",
+  financiamento_veiculo: "Financiamento de veículo",
+  financiamento_imovel: "Financiamento imobiliário",
+  informal: "Dívida informal (agiota/familiar)",
+  outro: "Outro"
+};
+
+var SITUACOES = {
+  em_dia: "Em dia",
+  atrasada: "Atrasada (menos de 90 dias)",
+  negativado: "Negativado (SPC/Serasa)",
+  judicial: "Em cobrança ou execução judicial"
+};
+
+var state = {
+  renda: 0,
+  numeroDependentes: 0,
+  rendaExtraPossivel: "nao",
+  valorRendaExtra: 0,
+  dividas: [],
+  garantia: "nao",
+  causa: "evento",
+  essencial: "sim",
+  canalOferta: [],
+  despesas: {
+    aluguel: 0,
+    carro: 0,
+    outrasPrestacoes: 0,
+    transporte: 0,
+    escola: 0,
+    supermercado: 0,
+    cartaoFatura: 0,
+    condominio: 0,
+    telefone: 0,
+    agua: 0,
+    luz: 0,
+    gas: 0,
+    saude: 0,
+    gastosPessoais: 0,
+    lazer: 0,
+    outros: 0
+  }
+};
+
+function novoId(){
+  return 'd' + Date.now() + Math.random().toString(36).slice(2,7);
+}
+
+function addDivida(){
+  state.dividas.push({
+    id: novoId(),
+    tipo: "cheque",
+    credor: "",
+    saldo: 0,
+    parcela: 0,
+    juros: null,
+    jurosNaoSei: false,
+    situacao: "em_dia",
+    garantiaContratual: "nao",
+    qualGarantia: "",
+    negativadoAoContratar: "nao",
+    recebeuContrato: "sim",
+    quandoContrato: "antes",
+    informadoJuros: true,
+    informadoValorTotal: true,
+    informadoConsequencias: true,
+    tentouRenegociarComo: "nao_tentei",
+    descontoFolha: "nao",
+    parcelasRestantes: 0
+  });
+  renderDividas();
+}
+
+function removeDivida(id){
+  state.dividas = state.dividas.filter(function(d){ return d.id !== id; });
+  renderDividas();
+}
+
+function updateDivida(id, field, value){
+  var d = state.dividas.find(function(x){ return x.id === id; });
+  if(!d) return;
+  if(field === 'saldo' || field === 'parcela' || field === 'juros' || field === 'parcelasRestantes'){
+    value = parseFloat(value) || 0;
+  }
+  if(field === 'jurosNaoSei'){
+    d.jurosNaoSei = value;
+    if(value) d.juros = null;
+    renderDividas();
+    return;
+  }
+  d[field] = value;
+  if(field === 'tipo' || field === 'recebeuContrato'){
+    renderDividas();
+  }
+}
+
+function optionsHTML(map, selected){
+  return Object.keys(map).map(function(key){
+    return '<option value="' + key + '"' + (key === selected ? ' selected' : '') + '>' + map[key] + '</option>';
+  }).join('');
+}
+
+function dividaRowHTML(d){
+  var jurosDisabled = d.jurosNaoSei ? 'disabled' : '';
+  var jurosValue = d.juros === null || d.juros === undefined ? '' : d.juros;
+  return '' +
+  '<div class="divida-item">' +
+    '<div class="row">' +
+      '<div>' +
+        '<label>Tipo</label>' +
+        '<select onchange="updateDivida(\'' + d.id + '\',\'tipo\',this.value)">' + optionsHTML(TIPOS, d.tipo) + '</select>' +
+      '</div>' +
+      '<div>' +
+        '<label>Credor (opcional)</label>' +
+        '<input type="text" value="' + (d.credor || '') + '" placeholder="Ex: Banco X" oninput="updateDivida(\'' + d.id + '\',\'credor\',this.value)">' +
+      '</div>' +
+      '<div>' +
+        '<label>Situação</label>' +
+        '<select onchange="updateDivida(\'' + d.id + '\',\'situacao\',this.value)">' + optionsHTML(SITUACOES, d.situacao) + '</select>' +
+      '</div>' +
+    '</div>' +
+    '<div class="row">' +
+      '<div>' +
+        '<label>Saldo devedor (R$)</label>' +
+        '<input type="number" min="0" value="' + d.saldo + '" oninput="updateDivida(\'' + d.id + '\',\'saldo\',this.value)">' +
+      '</div>' +
+      '<div>' +
+        '<label>Parcela mensal (R$)</label>' +
+        '<input type="number" min="0" value="' + d.parcela + '" oninput="updateDivida(\'' + d.id + '\',\'parcela\',this.value)">' +
+      '</div>' +
+      '<div>' +
+        '<label>Juros / CET (% ao mês)</label>' +
+        '<input type="number" min="0" step="0.1" value="' + jurosValue + '" ' + jurosDisabled + ' oninput="updateDivida(\'' + d.id + '\',\'juros\',this.value)">' +
+        '<div class="checkbox-line">' +
+          '<input type="checkbox" id="nao-sei-' + d.id + '" ' + (d.jurosNaoSei ? 'checked' : '') + ' onchange="updateDivida(\'' + d.id + '\',\'jurosNaoSei\',this.checked)">' +
+          '<label for="nao-sei-' + d.id + '" style="margin:0; font-size:13px;">Não sei o juro / CET</label>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div class="row">' +
+      '<div>' +
+        '<label>Essa dívida tem garantia (bem vinculado ao contrato)</label>' +
+        '<select onchange="updateDivida(\'' + d.id + '\',\'garantiaContratual\',this.value)">' +
+          '<option value="nao"' + (d.garantiaContratual === 'nao' ? ' selected' : '') + '>Não</option>' +
+          '<option value="sim"' + (d.garantiaContratual === 'sim' ? ' selected' : '') + '>Sim</option>' +
+        '</select>' +
+      '</div>' +
+      '<div>' +
+        '<label>Qual bem (se houver)</label>' +
+        '<input type="text" value="' + (d.qualGarantia || '') + '" placeholder="Ex: carro, imóvel" ' + (d.garantiaContratual === 'sim' ? '' : 'disabled') + ' oninput="updateDivida(\'' + d.id + '\',\'qualGarantia\',this.value)">' +
+      '</div>' +
+      '<div>' +
+        '<label>Já estava negativado quando contratou essa dívida</label>' +
+        '<select onchange="updateDivida(\'' + d.id + '\',\'negativadoAoContratar\',this.value)">' +
+          '<option value="nao"' + (d.negativadoAoContratar === 'nao' ? ' selected' : '') + '>Não</option>' +
+          '<option value="sim"' + (d.negativadoAoContratar === 'sim' ? ' selected' : '') + '>Sim</option>' +
+        '</select>' +
+      '</div>' +
+    '</div>' +
+    (d.tipo === 'consignado' ?
+    '<div class="row">' +
+      '<div>' +
+        '<label>Tem desconto em folha/benefício</label>' +
+        '<select onchange="updateDivida(\'' + d.id + '\',\'descontoFolha\',this.value)">' +
+          '<option value="nao"' + (d.descontoFolha === 'nao' ? ' selected' : '') + '>Não</option>' +
+          '<option value="sim"' + (d.descontoFolha === 'sim' ? ' selected' : '') + '>Sim</option>' +
+        '</select>' +
+      '</div>' +
+      '<div>' +
+        '<label>Número de parcelas restantes</label>' +
+        '<input type="number" min="0" value="' + (d.parcelasRestantes || 0) + '" oninput="updateDivida(\'' + d.id + '\',\'parcelasRestantes\',this.value)">' +
+      '</div>' +
+    '</div>' : '') +
+    '<div class="row">' +
+      '<div>' +
+        '<label>Recebeu cópia do contrato</label>' +
+        '<select onchange="updateDivida(\'' + d.id + '\',\'recebeuContrato\',this.value)">' +
+          '<option value="sim"' + (d.recebeuContrato === 'sim' ? ' selected' : '') + '>Sim</option>' +
+          '<option value="nao"' + (d.recebeuContrato === 'nao' ? ' selected' : '') + '>Não</option>' +
+          '<option value="nao_lembro"' + (d.recebeuContrato === 'nao_lembro' ? ' selected' : '') + '>Não lembro</option>' +
+        '</select>' +
+      '</div>' +
+      '<div>' +
+        '<label>Se sim, recebeu antes ou depois de assinar</label>' +
+        '<select ' + (d.recebeuContrato === 'sim' ? '' : 'disabled') + ' onchange="updateDivida(\'' + d.id + '\',\'quandoContrato\',this.value)">' +
+          '<option value="antes"' + (d.quandoContrato === 'antes' ? ' selected' : '') + '>Antes de assinar</option>' +
+          '<option value="depois"' + (d.quandoContrato === 'depois' ? ' selected' : '') + '>Depois de assinar</option>' +
+        '</select>' +
+      '</div>' +
+      '<div>' +
+        '<label>Já tentou negociar essa dívida especificamente</label>' +
+        '<select onchange="updateDivida(\'' + d.id + '\',\'tentouRenegociarComo\',this.value)">' +
+          '<option value="nao_tentei"' + (d.tentouRenegociarComo === 'nao_tentei' ? ' selected' : '') + '>Não tentei ainda</option>' +
+          '<option value="proprio_credor"' + (d.tentouRenegociarComo === 'proprio_credor' ? ' selected' : '') + '>Sim, direto com o credor</option>' +
+          '<option value="defensoria"' + (d.tentouRenegociarComo === 'defensoria' ? ' selected' : '') + '>Sim, via defensoria pública</option>' +
+          '<option value="advogado"' + (d.tentouRenegociarComo === 'advogado' ? ' selected' : '') + '>Sim, via advogado</option>' +
+          '<option value="juizado"' + (d.tentouRenegociarComo === 'juizado' ? ' selected' : '') + '>Sim, via juizado especial cível</option>' +
+        '</select>' +
+      '</div>' +
+    '</div>' +
+    '<div class="row" style="align-items:flex-start;">' +
+      '<div style="flex:1 1 100%;">' +
+        '<label>No momento da contratação, você foi informado claramente sobre</label>' +
+        '<div style="display:flex; gap:16px; flex-wrap:wrap; margin-top:4px;">' +
+          '<label class="checkbox-line" style="margin-top:0;"><input type="checkbox" ' + (d.informadoJuros ? 'checked' : '') + ' onchange="updateDivida(\'' + d.id + '\',\'informadoJuros\',this.checked)">Os juros / CET</label>' +
+          '<label class="checkbox-line" style="margin-top:0;"><input type="checkbox" ' + (d.informadoValorTotal ? 'checked' : '') + ' onchange="updateDivida(\'' + d.id + '\',\'informadoValorTotal\',this.checked)">O valor total da dívida</label>' +
+          '<label class="checkbox-line" style="margin-top:0;"><input type="checkbox" ' + (d.informadoConsequencias ? 'checked' : '') + ' onchange="updateDivida(\'' + d.id + '\',\'informadoConsequencias\',this.checked)">As consequências do não pagamento</label>' +
+        '</div>' +
+      '</div>' +
+    '</div>' +
+    '<div style="text-align:right; margin-top:8px;">' +
+      '<button class="danger-text" onclick="removeDivida(\'' + d.id + '\')">Remover</button>' +
+    '</div>' +
+  '</div>';
+}
+
+function renderDividas(){
+  var container = document.getElementById('dividas-list');
+  if(state.dividas.length === 0){
+    container.innerHTML = '<p style="font-size:14px; color:var(--text-secondary); margin:0 0 12px;">Nenhuma dívida cadastrada ainda.</p>';
+    return;
+  }
+  container.innerHTML = state.dividas.map(dividaRowHTML).join('');
+}
+
+function fmtMoeda(v){
+  return 'R$ ' + (v || 0).toLocaleString('pt-BR', {minimumFractionDigits:2, maximumFractionDigits:2});
+}
+
+function toggleCanalOferta(valor, marcado){
+  var idx = state.canalOferta.indexOf(valor);
+  if(marcado && idx === -1){
+    state.canalOferta.push(valor);
+  } else if(!marcado && idx !== -1){
+    state.canalOferta.splice(idx, 1);
+  }
+}
+
+function toggleRendaExtra(value){
+  state.rendaExtraPossivel = value;
+  var input = document.getElementById('input-valor-renda-extra');
+  if(value === 'sim'){
+    input.disabled = false;
+  } else {
+    input.disabled = true;
+    input.value = '';
+    state.valorRendaExtra = 0;
+  }
+}
+
+function benchmarkAlerta(d){
+  if(d.jurosNaoSei || d.juros === null || d.juros === undefined) return null;
+  var limite;
+  switch(d.tipo){
+    case 'cheque': limite = 6; break;
+    case 'cartao': limite = 10; break;
+    case 'pessoal': limite = 5; break;
+    case 'consignado': limite = 2.5; break;
+    case 'financiamento_veiculo': limite = 2; break;
+    case 'financiamento_imovel': limite = 1.2; break;
+    default: limite = null;
+  }
+  if(limite !== null && d.juros > limite){
+    return 'Esse juro de ' + d.juros.toFixed(1) + '% ao mês está acima da faixa típica para esse tipo de crédito (referência aproximada: até ' + limite + '% a.m.), o que indica espaço real para renegociação ou substituição.';
+  }
+  return null;
+}
+
+var TIPO_INFO = {
+  cheque: {
+    podeFazer: ['Cheque especial costuma ter os juros mais altos do mercado. Priorize sair dele o quanto antes, mesmo trocando por outra dívida mais barata para quitá-lo.', 'Depois de quitar, peça ao banco para reduzir o limite do cheque especial e evitar reincidência.'],
+    negociacao: ['Substituição por empréstimo pessoal ou consignado (se elegível), com juro bem menor.', 'Parcelamento do saldo diretamente com o banco.']
+  },
+  cartao: {
+    podeFazer: ['Parar de usar o cartão enquanto o rotativo não for quitado.', 'Evitar pagar só o valor mínimo da fatura, já que isso faz o saldo crescer rapidamente.'],
+    negociacao: ['Parcelamento da fatura diretamente com o banco, com juro menor que o rotativo.', 'Substituição do saldo por empréstimo pessoal ou consignado.', 'Negociação de desconto para pagamento à vista, se já estiver em atraso.']
+  },
+  pessoal: {
+    podeFazer: ['Comparar o CET dessa dívida com outras instituições antes de decidir mantê-la.'],
+    negociacao: ['Portabilidade de crédito para instituição com taxa menor (direito garantido por lei, sem custo).', 'Renegociação de prazo para reduzir o valor da parcela mensal.']
+  },
+  consignado: {
+    podeFazer: ['Verificar quanto ainda falta pagar e confirmar se o desconto está de acordo com o combinado.'],
+    negociacao: ['Portabilidade do consignado para outro banco, buscando taxa menor.', 'Renegociação de prazo diretamente com a instituição.']
+  },
+  financiamento_veiculo: {
+    podeFazer: ['Avaliar se o valor do bem ainda compensa manter o financiamento ou se a venda seria mais vantajosa.'],
+    negociacao: ['Refinanciamento com taxa menor em outra instituição.', 'Liquidação antecipada com desconto proporcional dos juros.', 'Renegociação de prazo para reduzir a parcela.']
+  },
+  financiamento_imovel: {
+    podeFazer: ['Comparar o CET com outras instituições antes de decidir portar o financiamento.'],
+    negociacao: ['Portabilidade de crédito imobiliário entre instituições (direito garantido por lei, sem custo).', 'Renegociação de prazo ou carência temporária em caso de dificuldade pontual.']
+  },
+  informal: {
+    podeFazer: ['Priorizar a quitação dessa dívida, já que não conta com as mesmas proteções de um contrato bancário.', 'Formalizar por escrito qualquer acordo feito, mesmo que a dívida seja informal.'],
+    negociacao: ['Negociação direta de prazo ou valor com o credor, já que não há regras bancárias específicas aplicáveis.']
+  },
+  outro: {
+    podeFazer: ['Reunir o máximo de informação sobre o contrato antes de decidir o próximo passo.'],
+    negociacao: ['Negociação direta com o credor.', 'Portabilidade, se for uma linha de crédito regulada por instituição financeira.']
+  }
+};
+
+var GERAL_DIREITOS = [
+  'Receber informação clara sobre juros, CET, valor total da dívida e consequências do não pagamento antes de contratar.',
+  'Receber cópia do contrato antes de assiná-lo.',
+  'Ter o nome retirado dos cadastros de inadimplentes em até 5 dias úteis após acordo de renegociação e pagamento da primeira parcela.',
+  'Quitar qualquer dívida antecipadamente, com desconto proporcional dos juros.',
+  'Fazer portabilidade de crédito para outra instituição sem custo.',
+  'Não sofrer cobrança com ameaça, constrangimento ou exposição pública.'
+];
+
+var GERAL_NAO_OBRIGADO = [
+  'Não é obrigado a aceitar a primeira proposta de renegociação — pode fazer contraproposta.',
+  'Não é obrigado a pagar qualquer taxa para portar uma dívida para outra instituição.',
+  'Não é obrigado a fornecer senha, cartão ou dados bancários para "facilitar" uma negociação.',
+  'Não pode ter penhorado o único imóvel residencial da família para quitar dívida sem garantia real sobre esse imóvel (proteção do bem de família).',
+  'Não pode ter descontado da folha ou benefício mais do que o limite da margem consignável.'
+];
+
+var CATEGORIAS_GASTO = [
+  { label: 'Moradia', campos: ['aluguel','condominio'], benchmark: 30, fonte: 'regra dos 30%, também usada no Sistema Financeiro da Habitação (Lei 8.692/93)' },
+  { label: 'Transporte', campos: ['carro','transporte'], benchmark: 15, fonte: 'referência geral de educação financeira' },
+  { label: 'Alimentação', campos: ['supermercado'], benchmark: 15, fonte: 'referência geral de educação financeira' },
+  { label: 'Educação', campos: ['escola'], benchmark: 10, fonte: 'referência geral de educação financeira' },
+  { label: 'Saúde', campos: ['saude'], benchmark: 10, fonte: 'referência geral de educação financeira' },
+  { label: 'Lazer e cuidados pessoais', campos: ['lazer','gastosPessoais'], benchmark: 10, fonte: 'referência geral de educação financeira' },
+  { label: 'Contas e serviços (água, luz, gás, telefone)', campos: ['agua','luz','gas','telefone'], benchmark: null, fonte: null },
+  { label: 'Cartão de crédito e outras prestações', campos: ['cartaoFatura','outrasPrestacoes'], benchmark: null, fonte: null },
+  { label: 'Outros gastos', campos: ['outros'], benchmark: null, fonte: null }
+];
+
+function recomendacaoPorTipo(d){
+  var info = TIPO_INFO[d.tipo] || TIPO_INFO.outro;
+  var podeFazer = info.podeFazer.slice();
+  var negociacao = info.negociacao.slice();
+  var direitos = [];
+
+  if(d.jurosNaoSei){
+    direitos.push('Solicitar ao credor o CET (custo efetivo total) dessa dívida por escrito. Informá-lo é obrigação legal do credor.');
+  } else {
+    var alerta = benchmarkAlerta(d);
+    if(alerta) podeFazer.push(alerta);
+  }
+
+  if(d.garantiaContratual === 'sim'){
+    podeFazer.push('Essa dívida tem garantia (' + (d.qualGarantia || 'bem informado') + '). Atrasar pode levar à perda do bem — priorize o pagamento dela antes das dívidas sem garantia, mesmo que o juro seja menor.');
+  }
+
+  if((d.tipo === 'cheque' || d.tipo === 'cartao') && state.garantia === 'sim'){
+    negociacao.push('Como há um bem disponível para oferecer em garantia, vale cotar um empréstimo com garantia (geralmente com juro bem menor) para substituir esse saldo.');
+  }
+
+  if(d.negativadoAoContratar === 'sim'){
+    direitos.push('Você já estava negativado quando contraiu essa dívida. O credor tinha o dever legal de avaliar sua capacidade de pagamento antes de conceder o crédito (Lei 14.181/2021). Isso pode ser levantado numa eventual repactuação judicial.');
+  }
+
+  if(d.recebeuContrato === 'nao' || d.recebeuContrato === 'nao_lembro' || (d.recebeuContrato === 'sim' && d.quandoContrato === 'depois')){
+    direitos.push('Você não recebeu (ou não teve tempo de ler) a cópia do contrato antes de assiná-lo. Isso viola seu direito à informação prévia e pode ser levantado numa reclamação no Procon ou numa negociação.');
+  }
+
+  var faltando = [];
+  if(!d.informadoJuros) faltando.push('os juros/CET');
+  if(!d.informadoValorTotal) faltando.push('o valor total da dívida');
+  if(!d.informadoConsequencias) faltando.push('as consequências do não pagamento');
+  if(faltando.length > 0){
+    direitos.push('O credor não informou claramente ' + faltando.join(', ') + ' dessa dívida. Você tem direito a essa informação e pode exigi-la formalmente.');
+  }
+
+  if(d.tipo === 'consignado' && d.descontoFolha === 'sim'){
+    podeFazer.push('Confirme se o desconto em folha dessa dívida, somado a outros descontos consignados, não ultrapassa a margem consignável permitida (normalmente até 35% da renda, mais 5% para cartão consignado).');
+  }
+
+  switch(d.tentouRenegociarComo){
+    case 'nao_tentei':
+      negociacao.push('Ainda não foi tentada negociação direta com o credor para essa dívida específica — costuma ser o primeiro passo antes de qualquer outra via.');
+      break;
+    case 'proprio_credor':
+      negociacao.push('Já tentou negociar direto com o credor. Se não teve sucesso, o próximo passo é reclamar no Procon ou usar o portal consumidor.gov.br.');
+      break;
+    case 'defensoria':
+    case 'advogado':
+    case 'juizado':
+      negociacao.push('Já buscou apoio formal para negociar essa dívida sem sucesso. Ela é candidata a entrar num plano de repactuação judicial pela Lei do Superendividamento (14.181/2021).');
+      break;
+  }
+
+  if(d.situacao === 'negativado' || d.situacao === 'judicial'){
+    var label = d.situacao === 'negativado' ? 'negativada' : 'em cobrança judicial';
+    negociacao.push('Essa dívida já está ' + label + '. Após fechar acordo e pagar a primeira parcela, você tem direito a ter o nome retirado dos cadastros de inadimplentes em até 5 dias úteis.');
+  }
+
+  return {podeFazer: podeFazer, direitos: direitos, negociacao: negociacao};
+}
+
+function generateDiagnostico(){
+  var totalSaldo = state.dividas.reduce(function(s,d){ return s + (d.saldo || 0); }, 0);
+  var totalParcela = state.dividas.reduce(function(s,d){ return s + (d.parcela || 0); }, 0);
+  var comprometimento = state.renda > 0 ? (totalParcela / state.renda * 100) : 0;
+
+  var totalDespesas = Object.keys(state.despesas).reduce(function(s,k){ return s + (state.despesas[k] || 0); }, 0);
+  var sobra = state.renda - totalDespesas - totalParcela;
+
+  var nivel, metricClass;
+  if(comprometimento < 30){ nivel = 'Comprometimento sob controle'; metricClass = 'green'; }
+  else if(comprometimento < 50){ nivel = 'Comprometimento elevado'; metricClass = 'amber'; }
+  else { nivel = 'Superendividamento'; metricClass = 'red'; }
+
+  var situacoes = state.dividas.map(function(d){ return d.situacao; });
+  var qtdNegativadaOuJudicial = situacoes.filter(function(s){ return s === 'negativado' || s === 'judicial'; }).length;
+
+  var recs = [];
+
+  if(state.causa === 'bola_de_neve'){
+    recs.push('Parar de usar crédito novo para pagar dívida antiga. Esse padrão agrava a situação a cada mês.');
+  }
+
+  if(state.causa === 'consumo'){
+    recs.push('Revisar o orçamento doméstico para identificar gastos supérfluos e montar um plano de corte sustentável.');
+  }
+
+  if(state.essencial === 'nao'){
+    if(state.rendaExtraPossivel === 'sim' && state.valorRendaExtra > 0){
+      recs.push('Você indicou que pode aumentar a receita em cerca de ' + fmtMoeda(state.valorRendaExtra) + ' por mês com outra atividade. Colocar esse plano em prática o quanto antes ajuda a cobrir o déficit nos gastos essenciais.');
+    } else {
+      recs.push('Você indicou não ter como aumentar a receita com outra atividade no momento. Nesse caso, o ajuste imediato precisa vir principalmente da redução de despesas e da renegociação das dívidas mais caras, já que a renda atual não cobre os gastos essenciais.');
+    }
+  }
+
+  if(qtdNegativadaOuJudicial >= 2){
+    recs.push('Como há mais de uma dívida negativada ou em cobrança judicial, vale avaliar um único plano de repactuação pela Lei do Superendividamento (14.181/2021) que englobe todas elas, em vez de negociar uma por uma.');
+  }
+
+  if(comprometimento >= 50){
+    var minimoExistencial = 'Ao negociar ou entrar com repactuação judicial, lembre que parte da sua renda necessária para o seu sustento';
+    if(state.numeroDependentes > 0){
+      minimoExistencial += ' e de ' + state.numeroDependentes + ' dependente(s)';
+    }
+    minimoExistencial += ' deve ser preservada (mínimo existencial), conforme a Lei do Superendividamento.';
+    recs.push('Buscar orientação especializada (Procon, defensoria pública ou advogado) para estruturar um plano formal de pagamento.');
+    recs.push(minimoExistencial);
+  }
+
+  if(state.canalOferta.indexOf('telemarketing') !== -1 || state.canalOferta.indexOf('panfletagem') !== -1){
+    recs.push('Se alguma dessas dívidas foi contratada por telefone, panfleto ou fora do estabelecimento comercial, você tem direito de desistir em até 7 dias após a contratação, sem precisar justificar (CDC art. 49). Vale conferir se esse prazo ainda está em curso.');
+  }
+
+  if(recs.length === 0){
+    recs.push('Situação geral sob controle. Manter o monitoramento do orçamento e evitar novas dívidas de juro alto.');
+  }
+
+  var ranking = state.dividas.slice().sort(function(a,b){
+    var ja = a.juros === null || a.juros === undefined ? -1 : a.juros;
+    var jb = b.juros === null || b.juros === undefined ? -1 : b.juros;
+    return jb - ja;
+  });
+
+  var tableRows = ranking.map(function(d){
+    var jurosLabel = (d.juros === null || d.juros === undefined) ? 'Não informado' : d.juros.toFixed(1) + '% a.m.';
+    return '<tr>' +
+      '<td>' + TIPOS[d.tipo] + '</td>' +
+      '<td>' + (d.credor || '—') + '</td>' +
+      '<td>' + fmtMoeda(d.saldo) + '</td>' +
+      '<td>' + fmtMoeda(d.parcela) + '</td>' +
+      '<td>' + jurosLabel + '</td>' +
+      '<td>' + SITUACOES[d.situacao] + '</td>' +
+    '</tr>';
+  }).join('');
+
+  var html = '';
+  html += '<h2>Resultado</h2>';
+  html += '<div class="metric-grid">';
+  html += '<div class="metric neutral"><p>Renda líquida</p><p>' + fmtMoeda(state.renda) + '</p></div>';
+  html += '<div class="metric neutral"><p>Saldo devedor total</p><p>' + fmtMoeda(totalSaldo) + '</p></div>';
+  html += '<div class="metric neutral"><p>Parcela mensal de dívidas</p><p>' + fmtMoeda(totalParcela) + '</p></div>';
+  html += '<div class="metric ' + metricClass + '"><p>Comprometimento (dívidas)</p><p>' + comprometimento.toFixed(1) + '%</p></div>';
+  html += '</div>';
+  html += '<div class="metric-grid">';
+  html += '<div class="metric neutral"><p>Despesas mensais (fora dívidas)</p><p>' + fmtMoeda(totalDespesas) + '</p></div>';
+  html += '<div class="metric ' + (sobra >= 0 ? 'green' : 'red') + '"><p>Sobra mensal (renda − despesas − dívidas)</p><p>' + fmtMoeda(sobra) + '</p></div>';
+  if(state.rendaExtraPossivel === 'sim' && state.valorRendaExtra > 0){
+    var sobraComExtra = sobra + state.valorRendaExtra;
+    html += '<div class="metric ' + (sobraComExtra >= 0 ? 'green' : 'amber') + '"><p>Sobra projetada com renda extra</p><p>' + fmtMoeda(sobraComExtra) + '</p></div>';
+  }
+  html += '</div>';
+  html += '<p style="font-weight:600; margin-bottom:1rem;">' + nivel + '</p>';
+
+  if(state.renda > 0 && totalDespesas > 0){
+    html += '<h2>Percentual de gasto por área</h2>';
+    html += '<p style="font-size:13px; color:var(--text-secondary); margin:0 0 12px;">Comparado a referências gerais de orçamento doméstico (não são regras obrigatórias, exceto a de moradia, que também é usada no financiamento habitacional regulado por lei).</p>';
+    html += '<div style="position:relative; height:320px; margin-bottom:1rem;"><canvas id="chart-gastos"></canvas></div>';
+
+    var categoriasComReferencia = CATEGORIAS_GASTO.filter(function(cat){ return cat.benchmark !== null; }).map(function(cat){
+      var valor = cat.campos.reduce(function(s,campo){ return s + (state.despesas[campo] || 0); }, 0);
+      var pct = state.renda > 0 ? (valor / state.renda * 100) : 0;
+      var valorIdeal = state.renda * cat.benchmark / 100;
+      return { label: cat.label, valor: valor, pct: pct, benchmark: cat.benchmark, fonte: cat.fonte, excedente: valor - valorIdeal };
+    });
+    var categoriasExcedentes = categoriasComReferencia.filter(function(c){ return c.pct > c.benchmark; });
+
+    html += '<h2>Onde o orçamento está acima da referência</h2>';
+    if(categoriasExcedentes.length > 0){
+      html += categoriasExcedentes.map(function(c){
+        return '<div class="rec-item"><div class="dot"></div><div>' +
+          '<strong>' + c.label + '</strong>: ' + c.pct.toFixed(1) + '% da renda, acima da referência de até ' + c.benchmark + '% (' + c.fonte + '). ' +
+          'Isso equivale a aproximadamente ' + fmtMoeda(c.excedente) + ' a mais por mês do que o teto de referência.' +
+        '</div></div>';
+      }).join('');
+    } else {
+      html += '<div class="rec-item"><div class="dot"></div><div>Nenhuma categoria com referência definida está acima do percentual recomendado. Bom sinal — o ajuste necessário provavelmente está mais nas dívidas do que no orçamento do dia a dia.</div></div>';
+    }
+  }
+
+  if(state.dividas.length > 0){
+    html += '<p style="font-size:14px; color:var(--text-secondary); margin-bottom:8px;">Dívidas ordenadas da mais cara para a mais barata (juros não informado aparece por último)</p>';
+    html += '<table><thead><tr><th>Tipo</th><th>Credor</th><th>Saldo</th><th>Parcela</th><th>Juros/CET</th><th>Situação</th></tr></thead><tbody>' + tableRows + '</tbody></table>';
+  }
+
+  function blocoLista(titulo, lista){
+    if(!lista || lista.length === 0) return '';
+    var html = '<p style="font-size:12px; font-weight:600; color:var(--text-secondary); text-transform:uppercase; letter-spacing:0.02em; margin:10px 0 6px;">' + titulo + '</p>';
+    html += lista.map(function(t){
+      return '<div class="rec-item" style="background:#fff;"><div class="dot"></div><div>' + t + '</div></div>';
+    }).join('');
+    return html;
+  }
+
+  if(state.dividas.length > 0){
+    html += '<h2>Abordagem sugerida por dívida</h2>';
+    html += state.dividas.map(function(d){
+      var r = recomendacaoPorTipo(d);
+      var jurosLabel = (d.jurosNaoSei || d.juros === null || d.juros === undefined) ? 'Juro não informado' : d.juros.toFixed(1) + '% a.m.';
+      return '<div class="divida-item">' +
+        '<p style="font-weight:600; margin:0 0 4px;">' + TIPOS[d.tipo] + (d.credor ? ' — ' + d.credor : '') + '</p>' +
+        '<p style="font-size:13px; color:var(--text-secondary); margin:0 0 4px;">Saldo ' + fmtMoeda(d.saldo) + ' · Parcela ' + fmtMoeda(d.parcela) + ' · ' + jurosLabel + ' · ' + SITUACOES[d.situacao] + '</p>' +
+        blocoLista('O que você pode fazer', r.podeFazer) +
+        blocoLista('Direitos que valem para essa dívida', r.direitos) +
+        blocoLista('Negociação disponível', r.negociacao) +
+      '</div>';
+    }).join('');
+  }
+
+  html += '<h2>Seus direitos, de forma geral</h2>';
+  html += GERAL_DIREITOS.map(function(r){
+    return '<div class="rec-item"><div class="dot"></div><div>' + r + '</div></div>';
+  }).join('');
+
+  html += '<h2>O que você não pode ser obrigado a aceitar</h2>';
+  html += GERAL_NAO_OBRIGADO.map(function(r){
+    return '<div class="rec-item"><div class="dot"></div><div>' + r + '</div></div>';
+  }).join('');
+
+  html += '<h2>Outras sugestões gerais</h2>';
+  html += recs.map(function(r){
+    return '<div class="rec-item"><div class="dot"></div><div>' + r + '</div></div>';
+  }).join('');
+
+  var resultado = document.getElementById('resultado');
+  resultado.innerHTML = html;
+  resultado.style.display = 'block';
+  resultado.scrollIntoView({behavior:'smooth', block:'start'});
+
+  if(state.renda > 0 && totalDespesas > 0){
+    renderChartGastos();
+  }
+}
+
+var chartGastosInstancia = null;
+
+function renderChartGastos(){
+  var canvas = document.getElementById('chart-gastos');
+  if(!canvas || typeof Chart === 'undefined') return;
+
+  var labels = [];
+  var seusGastos = [];
+  var referencias = [];
+
+  CATEGORIAS_GASTO.forEach(function(cat){
+    var valor = cat.campos.reduce(function(s,campo){ return s + (state.despesas[campo] || 0); }, 0);
+    var pct = state.renda > 0 ? (valor / state.renda * 100) : 0;
+    labels.push(cat.label);
+    seusGastos.push(Math.round(pct * 10) / 10);
+    referencias.push(cat.benchmark);
+  });
+
+  if(chartGastosInstancia){
+    chartGastosInstancia.destroy();
+  }
+
+  chartGastosInstancia = new Chart(canvas.getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: labels,
+      datasets: [
+        { label: 'Seu gasto (% da renda)', data: seusGastos, backgroundColor: '#0c447c' },
+        { label: 'Referência geral (% da renda)', data: referencias, backgroundColor: '#b4b2a9' }
+      ]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { beginAtZero: true, title: { display: true, text: '% da renda líquida' } }
+      },
+      plugins: {
+        legend: { position: 'bottom' }
+      }
+    }
+  });
+}
+
+function salvarJSON(){
+  var blob = new Blob([JSON.stringify(state, null, 2)], {type: 'application/json'});
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'diagnostico_dividas.json';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
+
+function setRadio(name, value){
+  var els = document.getElementsByName(name);
+  els.forEach(function(el){ el.checked = (el.value === value); });
+}
+
+function carregarJSON(event){
+  var file = event.target.files[0];
+  if(!file) return;
+  var reader = new FileReader();
+  reader.onload = function(e){
+    try{
+      var data = JSON.parse(e.target.result);
+      state = {
+        renda: data.renda || 0,
+        numeroDependentes: data.numeroDependentes || 0,
+        rendaExtraPossivel: data.rendaExtraPossivel || 'nao',
+        valorRendaExtra: data.valorRendaExtra || 0,
+        dividas: data.dividas || [],
+        garantia: data.garantia || 'nao',
+        causa: data.causa || 'evento',
+        essencial: data.essencial || 'sim',
+        canalOferta: data.canalOferta || [],
+        despesas: Object.assign({
+          aluguel:0, carro:0, outrasPrestacoes:0, transporte:0, escola:0, supermercado:0,
+          cartaoFatura:0, condominio:0, telefone:0, agua:0, luz:0, gas:0, saude:0,
+          gastosPessoais:0, lazer:0, outros:0
+        }, data.despesas || {})
+      };
+      document.getElementById('input-renda').value = state.renda;
+      document.getElementById('input-dependentes').value = state.numeroDependentes;
+      setRadio('rendaExtra', state.rendaExtraPossivel);
+      var inputRendaExtra = document.getElementById('input-valor-renda-extra');
+      if(state.rendaExtraPossivel === 'sim'){
+        inputRendaExtra.disabled = false;
+        inputRendaExtra.value = state.valorRendaExtra;
+      } else {
+        inputRendaExtra.disabled = true;
+        inputRendaExtra.value = '';
+      }
+      Object.keys(state.despesas).forEach(function(campo){
+        var el = document.getElementById('desp-' + campo);
+        if(el) el.value = state.despesas[campo];
+      });
+      setRadio('garantia', state.garantia);
+      setRadio('causa', state.causa);
+      setRadio('essencial', state.essencial);
+      document.querySelectorAll('.card input[type=checkbox][onchange^="toggleCanalOferta"]').forEach(function(el){
+        el.checked = state.canalOferta.indexOf(el.value) !== -1;
+      });
+      renderDividas();
+      document.getElementById('resultado').style.display = 'none';
+    } catch(err){
+      alert('Não foi possível ler este arquivo. Verifique se é um JSON exportado por esta ferramenta.');
+    }
+  };
+  reader.readAsText(file);
+  event.target.value = '';
+}
+
+addDivida();
+</script>
+</body>
+</html>
